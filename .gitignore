@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Data, checkpoints, and outputs
+data/
+checkpoints/
+runs/
+outputs/
+*.pth
+*.pt
+*.ckpt
+*.onnx
+
+# Secrets / credentials
+.env
+kaggle.json
+*.pem
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

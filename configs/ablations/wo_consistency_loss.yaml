@@ -1,0 +1,6 @@
+experiment_name: "ablation_wo_consistency_loss"
+loss:
+  use_consistency_loss: false
+  lambda_consistency: 0.0
+training:
+  save_dir: "./checkpoints/ablation_wo_consistency_loss"

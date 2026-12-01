@@ -1,0 +1,5 @@
+experiment_name: "ablation_wo_mamba"
+model:
+  use_mamba: false
+training:
+  save_dir: "./checkpoints/ablation_wo_mamba"

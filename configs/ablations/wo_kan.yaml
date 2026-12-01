@@ -1,0 +1,5 @@
+experiment_name: "ablation_wo_kan"
+model:
+  use_kan: false
+training:
+  save_dir: "./checkpoints/ablation_wo_kan"

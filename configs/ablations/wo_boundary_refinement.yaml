@@ -1,0 +1,7 @@
+experiment_name: "ablation_wo_boundary_refinement"
+model:
+  use_boundary_refinement: false
+loss:
+  lambda_boundary: 0.0
+training:
+  save_dir: "./checkpoints/ablation_wo_boundary_refinement"

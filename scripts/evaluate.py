@@ -1,0 +1,102 @@
+"""Evaluation script for in-domain test split or external datasets (e.g., PH2 / ISIC 2016/2017)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import numpy as np
+import torch
+from torch.utils.data import DataLoader
+
+from dermkan_pi.data import (
+    ISICDataset,
+    create_patient_aware_splits,
+    discover_image_mask_pairs,
+)
+from dermkan_pi.metrics import compute_batch_metrics
+from dermkan_pi.models import DermKANPI
+
+
+@torch.no_grad()
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Evaluate DermKAN-PI checkpoint")
+    parser.add_argument("--checkpoint", type=str, required=True)
+    parser.add_argument("--data-root", type=str, required=True)
+    parser.add_argument(
+        "--split",
+        type=str,
+        default="test",
+        choices=["test", "all"],
+        help="Use 'test' for in-domain held-out split, 'all' for external dataset.",
+    )
+    parser.add_argument("--output-json", type=str, default=None)
+    args = parser.parse_args()
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    ckpt = torch.load(args.checkpoint, map_location=device)
+    cfg = ckpt["config"]
+    m = cfg["model"]
+
+    model = DermKANPI(
+        in_channels=m["in_channels"],
+        base_channels=m["base_channels"],
+        nuisance_dim=m["nuisance_dim"],
+        kan_grid_size=m["kan_grid_size"],
+        kan_spline_order=m["kan_spline_order"],
+        mamba_d_state=m["mamba_d_state"],
+        mamba_expand=m["mamba_expand"],
+        use_kan=m["use_kan"],
+        use_mamba=m["use_mamba"],
+        use_physics_consistency=m["use_physics_consistency"],
+        use_boundary_refinement=m["use_boundary_refinement"],
+        use_uncertainty=m["use_uncertainty"],
+    ).to(device)
+    model.load_state_dict(ckpt["model_state"])
+    model.eval()
+
+    pairs = discover_image_mask_pairs(args.data_root)
+    if args.split == "test":
+        _, _, eval_pairs = create_patient_aware_splits(
+            pairs,
+            val_split=cfg["data"]["val_split"],
+            test_split=cfg["data"]["test_split"],
+            seed=cfg["seed"],
+        )
+    else:
+        eval_pairs = pairs
+
+    ds = ISICDataset(
+        eval_pairs,
+        image_size=cfg["data"]["image_size"],
+        is_train=False,
+        use_appearance_norm=cfg["data"]["use_appearance_norm"],
+        hair_suppression=cfg["data"]["hair_suppression"],
+    )
+    loader = DataLoader(ds, batch_size=cfg["data"]["batch_size"], shuffle=False)
+
+    all_probs, all_masks = [], []
+    for batch in loader:
+        imgs = batch["image"].to(device)
+        out = model(imgs)
+        all_probs.append(torch.sigmoid(out["mask_logits"]).cpu().numpy())
+        all_masks.append(batch["mask"].numpy())
+
+    metrics = compute_batch_metrics(
+        np.concatenate(all_probs, axis=0), np.concatenate(all_masks, axis=0)
+    )
+    print(json.dumps(metrics, indent=2))
+    if args.output_json:
+        out_p = Path(args.output_json)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(json.dumps(metrics, indent=2), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

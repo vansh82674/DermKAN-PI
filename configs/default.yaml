@@ -1,0 +1,56 @@
+# DermKAN-PI Default Configuration (Full Proposed Model)
+experiment_name: "dermkan_pi_full"
+seed: 42
+
+data:
+  dataset: "isic2018"
+  data_root: "./data/isic2018"
+  external_root: null          # Optional path to ISIC 2016/2017 or PH2 for external testing
+  external_dataset: "ph2"
+  image_size: 256
+  batch_size: 8
+  num_workers: 2
+  val_split: 0.15
+  test_split: 0.15
+  use_appearance_norm: true    # Color constancy + artifact suppression
+  hair_suppression: false      # Optional morphological hair inpainting on normalized view
+
+perturbations:
+  prob: 0.9
+  illumination_prob: 0.8
+  color_cast_prob: 0.8
+  hair_occlusion_prob: 0.6
+  blur_noise_prob: 0.6
+
+model:
+  in_channels: 3
+  num_classes: 1
+  base_channels: 32            # Stages: 32, 64, 128, 256 at 1/4, 1/8, 1/16, 1/32
+  nuisance_dim: 16             # Dimension of image-formation nuisance code q
+  kan_grid_size: 5             # B-spline grid intervals
+  kan_spline_order: 3          # Cubic B-splines
+  mamba_d_state: 16
+  mamba_expand: 2
+  # Ablation toggles (all true for Full Model)
+  use_kan: true
+  use_mamba: true
+  use_physics_consistency: true
+  use_boundary_refinement: true
+  use_uncertainty: true
+
+loss:
+  lambda_boundary: 0.5         # lambda_b
+  lambda_consistency: 0.3      # lambda_c
+  lambda_invariance: 0.2       # lambda_a
+  lambda_reg: 0.05             # lambda_r
+  use_physics_loss: true       # Toggles appearance-invariance + nuisance supervision
+  use_consistency_loss: true   # Toggles paired prediction consistency
+
+training:
+  epochs: 100
+  lr: 3.0e-4
+  weight_decay: 1.0e-4
+  amp: true
+  grad_clip: 1.0
+  save_dir: "./checkpoints/dermkan_pi_full"
+  log_interval: 20
