@@ -8,10 +8,10 @@ venv/
 env/
 
 # Data, checkpoints, and outputs
-data/
-checkpoints/
-runs/
-outputs/
+/data/
+/checkpoints/
+/runs/
+/outputs/
 *.pth
 *.pt
 *.ckpt
