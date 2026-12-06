@@ -51,8 +51,9 @@ def download_isic2018(data_root: str | Path, include_val: bool = True) -> Path:
 
 
 def _strip_mask_suffix(stem: str) -> str:
+    lower = stem.lower()
     for suffix in ("_segmentation", "_mask", "_lesion", "-mask"):
-        if stem.endswith(suffix):
+        if lower.endswith(suffix):
             return stem[: -len(suffix)]
     return stem
 
@@ -61,12 +62,18 @@ def discover_image_mask_pairs(
     data_root: str | Path,
     img_dir_candidates: Sequence[str] = (
         "ISIC2018_Task1-2_Training_Input",
+        "ISBI2016_ISIC_Part1_Training_Data",
+        "ISBI2016_ISIC_Part1_Test_Data",
+        "ISIC-2017_Training_Data",
         "images",
         "imgs",
         "train_images",
     ),
     mask_dir_candidates: Sequence[str] = (
         "ISIC2018_Task1_Training_GroundTruth",
+        "ISBI2016_ISIC_Part1_Training_GroundTruth",
+        "ISBI2016_ISIC_Part1_Test_GroundTruth",
+        "ISIC-2017_Training_Part1_GroundTruth",
         "masks",
         "gt",
         "train_masks",
