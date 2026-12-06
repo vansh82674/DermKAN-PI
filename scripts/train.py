@@ -72,6 +72,7 @@ def main() -> None:
     parser.add_argument("--save-dir", type=str, default=None)
     parser.add_argument("--epochs", type=int, default=None)
     parser.add_argument("--batch-size", type=int, default=None)
+    parser.add_argument("--metadata-csv", type=str, default=None)
     parser.add_argument("--download", action="store_true")
     args = parser.parse_args()
 
@@ -94,11 +95,16 @@ def main() -> None:
         download_isic2018(data_root, include_val=True)
 
     pairs = discover_image_mask_pairs(data_root)
+    meta_csv = args.metadata_csv or next(
+        (str(p) for p in [data_root / "metadata.csv", data_root / "ISIC2018_Task3_Training_GroundTruth.csv"] if p.is_file()),
+        None,
+    )
     train_pairs, val_pairs, test_pairs = create_patient_aware_splits(
         pairs,
         val_split=cfg["data"]["val_split"],
         test_split=cfg["data"]["test_split"],
         seed=cfg["seed"],
+        metadata_csv=meta_csv,
     )
     print(
         f"Patient-aware splits -> Train: {len(train_pairs)}, "

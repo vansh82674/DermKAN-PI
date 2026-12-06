@@ -99,6 +99,7 @@ class UShapedDecoder(nn.Module):
         self.use_uncertainty = use_uncertainty
 
         # D4 operates at E4/bottleneck scale (c4), then D3->D2->D1
+        self.d4 = DecoderBlock(c4, c4, c4)
         self.d3 = DecoderBlock(c4, c3, c3)
         self.d2 = DecoderBlock(c3, c2, c2)
         self.d1 = DecoderBlock(c2, c1, c1)
@@ -136,8 +137,9 @@ class UShapedDecoder(nn.Module):
         enc_feats: List[torch.Tensor],
         target_size: tuple[int, int],
     ) -> Dict[str, torch.Tensor]:
-        e1, e2, e3, _ = enc_feats
-        d3 = self.d3(bottleneck, e3)
+        e1, e2, e3, e4 = enc_feats
+        d4 = self.d4(bottleneck, e4)
+        d3 = self.d3(d4, e3)
         d2 = self.d2(d3, e2)
         d1 = self.d1(d2, e1)
 

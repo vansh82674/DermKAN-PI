@@ -169,8 +169,10 @@ class ImageFormationPerturbation:
                 yi = int(round(y0 + s * math.sin(ang)))
                 if 0 <= xi < w and 0 <= yi < h:
                     out[:, yi, xi] = color
+                    valid_mask[:, yi, xi] = 0.0
                     if xi + 1 < w:
                         out[:, yi, xi + 1] = color * 0.7 + out[:, yi, xi + 1] * 0.3
+                        valid_mask[:, yi, xi + 1] = 0.0
 
         # Optional small ruler/gel-bubble occlusion patch (marks invalid for consistency)
         occ_area = 0.0

@@ -1,0 +1,8 @@
+experiment_name: "ablation_wo_physics_module"
+model:
+  use_physics_consistency: false
+loss:
+  use_physics_loss: false
+  lambda_invariance: 0.0
+training:
+  save_dir: "./checkpoints/ablation_wo_physics_module"

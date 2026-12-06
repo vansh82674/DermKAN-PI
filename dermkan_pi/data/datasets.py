@@ -254,7 +254,7 @@ class ISICDataset(Dataset):
         }
 
         if self.is_train and self.perturbation is not None:
-            img_pert, valid_mask, nuisance_target = self.perturbation(img)
+            img_pert, valid_mask, nuisance_target = self.perturbation(img_norm)
             sample["image_pert"] = img_pert
             sample["valid_mask"] = valid_mask
             sample["nuisance_target"] = nuisance_target

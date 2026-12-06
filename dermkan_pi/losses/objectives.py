@@ -116,7 +116,11 @@ class DermKANPILoss(nn.Module):
         l_dice_bce = 0.5 * (l_seg + l_seg_pert)
 
         l_boundary = (
-            self._boundary_loss(out_orig["boundary_logits"], mask)
+            0.5
+            * (
+                self._boundary_loss(out_orig["boundary_logits"], mask)
+                + self._boundary_loss(out_pert["boundary_logits"], mask)
+            )
             if self.lambda_boundary > 0
             else torch.zeros_like(l_dice_bce)
         )
@@ -139,10 +143,23 @@ class DermKANPILoss(nn.Module):
             l_invariance = torch.zeros_like(l_dice_bce)
 
         l_reg = (
-            self._regularization_loss(out_orig["mask_logits"])
+            0.5
+            * (
+                self._regularization_loss(out_orig["mask_logits"])
+                + self._regularization_loss(out_pert["mask_logits"])
+            )
             if self.lambda_reg > 0
             else torch.zeros_like(l_dice_bce)
         )
+
+        # Supervise optional uncertainty head against detached segmentation error |p - y|
+        l_unc = torch.zeros_like(l_dice_bce)
+        if "uncertainty_logits" in out_orig:
+            with torch.no_grad():
+                err_orig = (torch.sigmoid(out_orig["mask_logits"]) - mask).abs().clamp(0.0, 1.0)
+            l_unc = F.binary_cross_entropy_with_logits(
+                out_orig["uncertainty_logits"], err_orig
+            )
 
         total = (
             l_dice_bce
@@ -150,6 +167,7 @@ class DermKANPILoss(nn.Module):
             + self.lambda_consistency * l_consistency
             + self.lambda_invariance * l_invariance
             + self.lambda_reg * l_reg
+            + 0.1 * l_unc
         )
 
         breakdown = {
@@ -159,5 +177,6 @@ class DermKANPILoss(nn.Module):
             "consistency": float(l_consistency.item()),
             "invariance": float(l_invariance.item()),
             "reg": float(l_reg.item()),
+            "uncertainty": float(l_unc.item()),
         }
         return total, breakdown
