@@ -61,7 +61,7 @@ def evaluate_loader(
         all_masks.append(masks)
     probs_np = np.concatenate(all_probs, axis=0)
     masks_np = np.concatenate(all_masks, axis=0)
-    return compute_batch_metrics(probs_np, masks_np)
+    return compute_batch_metrics(probs_np, masks_np, include_surface=False)
 
 
 def main() -> None:
@@ -127,20 +127,23 @@ def main() -> None:
         hair_suppression=cfg["data"]["hair_suppression"],
     )
 
+    nw = cfg["data"]["num_workers"]
     train_loader = DataLoader(
         train_ds,
         batch_size=cfg["data"]["batch_size"],
         shuffle=True,
-        num_workers=cfg["data"]["num_workers"],
+        num_workers=nw,
         pin_memory=device.type == "cuda",
+        persistent_workers=nw > 0,
         drop_last=True,
     )
     val_loader = DataLoader(
         val_ds,
-        batch_size=cfg["data"]["batch_size"],
+        batch_size=max(16, cfg["data"]["batch_size"]),
         shuffle=False,
-        num_workers=cfg["data"]["num_workers"],
+        num_workers=nw,
         pin_memory=device.type == "cuda",
+        persistent_workers=nw > 0,
     )
 
     model = build_model_from_cfg(cfg).to(device)
@@ -203,8 +206,7 @@ def main() -> None:
 
         print(
             f"Epoch {epoch:03d} | Train Loss: {avg_loss:.4f} | "
-            f"Val Dice: {val_metrics['dice']:.4f} | Val IoU: {val_metrics['iou']:.4f} | "
-            f"HD95: {val_metrics['hd95']:.2f}"
+            f"Val Dice: {val_metrics['dice']:.4f} | Val IoU: {val_metrics['iou']:.4f}"
         )
 
         row = {"epoch": epoch, "train_loss": avg_loss, **val_metrics}

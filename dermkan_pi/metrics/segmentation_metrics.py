@@ -69,9 +69,12 @@ def compute_calibration_metrics(
 
 
 def compute_batch_metrics(
-    probs: np.ndarray, targets: np.ndarray, threshold: float = 0.5
+    probs: np.ndarray,
+    targets: np.ndarray,
+    threshold: float = 0.5,
+    include_surface: bool = True,
 ) -> Dict[str, float]:
-    """Computes all segmentation metrics for a batch (B, 1, H, W) or (B, H, W)."""
+    """Computes segmentation metrics for a batch (B, 1, H, W) or (B, H, W)."""
     if probs.ndim == 4:
         probs = probs[:, 0]
     if targets.ndim == 4:
@@ -97,24 +100,31 @@ def compute_batch_metrics(
         sens = (tp + eps) / (tp + fn + eps)
         spec = (tn + eps) / (tn + fp + eps)
 
-        surf = compute_surface_metrics(p, g)
         dices.append(dice)
         ious.append(iou)
         senss.append(sens)
         specs.append(spec)
-        bf1s.append(surf["boundary_f1"])
-        hd95s.append(surf["hd95"])
-        assds.append(surf["assd"])
+        if include_surface:
+            surf = compute_surface_metrics(p, g)
+            bf1s.append(surf["boundary_f1"])
+            hd95s.append(surf["hd95"])
+            assds.append(surf["assd"])
 
-    calib = compute_calibration_metrics(probs, gts)
-    return {
+    out: Dict[str, float] = {
         "dice": float(np.mean(dices)),
         "iou": float(np.mean(ious)),
         "sensitivity": float(np.mean(senss)),
         "specificity": float(np.mean(specs)),
-        "boundary_f1": float(np.mean(bf1s)),
-        "hd95": float(np.mean(hd95s)),
-        "assd": float(np.mean(assds)),
-        "ece": calib["ece"],
-        "brier": calib["brier"],
     }
+    if include_surface:
+        calib = compute_calibration_metrics(probs, gts)
+        out.update(
+            {
+                "boundary_f1": float(np.mean(bf1s)),
+                "hd95": float(np.mean(hd95s)),
+                "assd": float(np.mean(assds)),
+                "ece": calib["ece"],
+                "brier": calib["brier"],
+            }
+        )
+    return out

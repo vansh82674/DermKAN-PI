@@ -89,16 +89,24 @@ def main() -> None:
         use_appearance_norm=cfg["data"]["use_appearance_norm"],
         hair_suppression=cfg["data"]["hair_suppression"],
     )
-    loader = DataLoader(ds, batch_size=cfg["data"]["batch_size"], shuffle=False)
+    loader = DataLoader(
+        ds,
+        batch_size=max(32, cfg["data"]["batch_size"]),
+        shuffle=False,
+        num_workers=2,
+        pin_memory=device.type == "cuda",
+    )
 
     pert = ImageFormationPerturbation(prob=1.0) if args.perturbed else None
     all_probs, all_masks = [], []
+    use_amp = device.type == "cuda"
     for batch in loader:
         imgs = batch["image"]
         if pert is not None:
             imgs = torch.stack([pert(img)[0] for img in imgs], dim=0)
-        out = model(imgs.to(device))
-        all_probs.append(torch.sigmoid(out["mask_logits"]).cpu().numpy())
+        with torch.amp.autocast("cuda", enabled=use_amp):
+            out = model(imgs.to(device, non_blocking=True))
+        all_probs.append(torch.sigmoid(out["mask_logits"]).float().cpu().numpy())
         all_masks.append(batch["mask"].numpy())
 
     metrics = compute_batch_metrics(
