@@ -17,11 +17,13 @@ from torch.utils.data import DataLoader
 
 from dermkan_pi.data import (
     ISICDataset,
+    ImageFormationPerturbation,
     create_patient_aware_splits,
     discover_image_mask_pairs,
 )
 from dermkan_pi.metrics import compute_batch_metrics
 from dermkan_pi.models import DermKANPI
+from dermkan_pi.utils import set_seed
 
 
 @torch.no_grad()
@@ -36,8 +38,16 @@ def main() -> None:
         choices=["test", "all"],
         help="Use 'test' for in-domain held-out split, 'all' for external dataset.",
     )
+    parser.add_argument(
+        "--perturbed",
+        action="store_true",
+        help="Apply simulated image-formation perturbations T(X) to test images for robustness evaluation.",
+    )
+    parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output-json", type=str, default=None)
     args = parser.parse_args()
+
+    set_seed(args.seed)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     ckpt = torch.load(args.checkpoint, map_location=device)
@@ -81,10 +91,13 @@ def main() -> None:
     )
     loader = DataLoader(ds, batch_size=cfg["data"]["batch_size"], shuffle=False)
 
+    pert = ImageFormationPerturbation(prob=1.0) if args.perturbed else None
     all_probs, all_masks = [], []
     for batch in loader:
-        imgs = batch["image"].to(device)
-        out = model(imgs)
+        imgs = batch["image"]
+        if pert is not None:
+            imgs = torch.stack([pert(img)[0] for img in imgs], dim=0)
+        out = model(imgs.to(device))
         all_probs.append(torch.sigmoid(out["mask_logits"]).cpu().numpy())
         all_masks.append(batch["mask"].numpy())
 
