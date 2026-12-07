@@ -9,8 +9,9 @@ import torch
 
 from dermkan_pi.data import AppearanceNormalizer, ImageFormationPerturbation
 from dermkan_pi.losses import DermKANPILoss
-from dermkan_pi.metrics import compute_batch_metrics
-from dermkan_pi.models import DermKANPI
+from dermkan_pi.metrics import compute_batch_metrics, compute_uncertainty_metrics
+from dermkan_pi.models import BaselineUNet, DermKANPI
+from scripts.bootstrap_ci import paired_bootstrap
 
 
 class TestDermKANPIPipeline(unittest.TestCase):
@@ -77,16 +78,33 @@ class TestDermKANPIPipeline(unittest.TestCase):
             loss, _ = criterion(out, mask)
             self.assertTrue(torch.isfinite(loss))
 
-    def test_evaluation_metrics(self) -> None:
+    def test_evaluation_metrics_and_bootstrap(self) -> None:
         gt = np.zeros((2, 1, 64, 64), dtype=np.float32)
         gt[:, :, 16:48, 16:48] = 1.0
         probs = np.clip(gt * 0.9 + 0.05, 0.0, 1.0)
-        metrics = compute_batch_metrics(probs, gt)
+        metrics, per_img = compute_batch_metrics(probs, gt, return_per_image=True)
+        self.assertEqual(len(per_img), 2)
         self.assertAlmostEqual(metrics["dice"], 1.0, places=4)
         self.assertAlmostEqual(metrics["iou"], 1.0, places=4)
         self.assertAlmostEqual(metrics["hd95"], 0.0, places=4)
         self.assertIn("ece", metrics)
         self.assertIn("brier", metrics)
+
+        unc = np.abs(probs - gt)
+        um = compute_uncertainty_metrics(unc, probs, gt)
+        self.assertIn("unc_pearson", um)
+        self.assertIn("unc_auroc", um)
+
+        a = np.array([0.90, 0.91, 0.89, 0.92])
+        b = np.array([0.85, 0.86, 0.84, 0.87])
+        ci = paired_bootstrap(a, b, n_boot=500)
+        self.assertGreater(ci["ci95_low"], 0.0)
+
+    def test_baseline_unet_forward(self) -> None:
+        x = torch.rand(1, 3, 256, 256)
+        unet = BaselineUNet(base_channels=16)
+        out = unet(x)
+        self.assertEqual(out["mask_logits"].shape, (1, 1, 256, 256))
 
 
 if __name__ == "__main__":

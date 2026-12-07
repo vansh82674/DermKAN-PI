@@ -24,12 +24,17 @@ from dermkan_pi.data import (
 )
 from dermkan_pi.losses import DermKANPILoss
 from dermkan_pi.metrics import compute_batch_metrics
-from dermkan_pi.models import DermKANPI
+from dermkan_pi.models import BaselineUNet, DermKANPI
 from dermkan_pi.utils import load_config, save_checkpoint, set_seed
 
 
-def build_model_from_cfg(cfg: dict) -> DermKANPI:
+def build_model_from_cfg(cfg: dict) -> torch.nn.Module:
     m = cfg["model"]
+    if m.get("arch", "dermkan_pi") == "unet":
+        return BaselineUNet(
+            in_channels=m["in_channels"],
+            base_channels=m["base_channels"],
+        )
     return DermKANPI(
         in_channels=m["in_channels"],
         base_channels=m["base_channels"],

@@ -6,6 +6,7 @@ from typing import Dict
 
 import numpy as np
 from scipy.ndimage import binary_erosion, distance_transform_edt
+from sklearn.metrics import roc_auc_score
 
 
 def _extract_surface(mask: np.ndarray) -> np.ndarray:
@@ -68,12 +69,41 @@ def compute_calibration_metrics(
     return {"ece": float(ece), "brier": brier}
 
 
+def compute_uncertainty_metrics(
+    unc_probs: np.ndarray, mask_probs: np.ndarray, targets: np.ndarray
+) -> Dict[str, float]:
+    """Evaluates predicted spatial uncertainty against pixel-wise segmentation errors."""
+    if unc_probs.ndim == 4:
+        unc_probs = unc_probs[:, 0]
+    if mask_probs.ndim == 4:
+        mask_probs = mask_probs[:, 0]
+    if targets.ndim == 4:
+        targets = targets[:, 0]
+
+    u = unc_probs.reshape(-1)
+    err_cont = np.abs(mask_probs.reshape(-1) - targets.reshape(-1))
+    err_bin = ((mask_probs.reshape(-1) >= 0.5) != (targets.reshape(-1) >= 0.5)).astype(np.int32)
+
+    u_c = u - u.mean()
+    e_c = err_cont - err_cont.mean()
+    denom = float(np.sqrt((u_c**2).sum() * (e_c**2).sum()))
+    pearson = float((u_c * e_c).sum() / denom) if denom > 1e-12 else 0.0
+
+    auroc = (
+        float(roc_auc_score(err_bin, u))
+        if err_bin.min() != err_bin.max()
+        else 0.5
+    )
+    return {"unc_pearson": pearson, "unc_auroc": auroc}
+
+
 def compute_batch_metrics(
     probs: np.ndarray,
     targets: np.ndarray,
     threshold: float = 0.5,
     include_surface: bool = True,
-) -> Dict[str, float]:
+    return_per_image: bool = False,
+) -> Dict[str, float] | tuple[Dict[str, float], list[Dict[str, float]]]:
     """Computes segmentation metrics for a batch (B, 1, H, W) or (B, H, W)."""
     if probs.ndim == 4:
         probs = probs[:, 0]
@@ -86,6 +116,7 @@ def compute_batch_metrics(
 
     dices, ious, senss, specs = [], [], [], []
     bf1s, hd95s, assds = [], [], []
+    per_image = []
 
     for i in range(preds.shape[0]):
         p = preds[i]
@@ -104,11 +135,14 @@ def compute_batch_metrics(
         ious.append(iou)
         senss.append(sens)
         specs.append(spec)
+        item = {"dice": dice, "iou": iou, "sensitivity": sens, "specificity": spec}
         if include_surface:
             surf = compute_surface_metrics(p, g)
             bf1s.append(surf["boundary_f1"])
             hd95s.append(surf["hd95"])
             assds.append(surf["assd"])
+            item.update(surf)
+        per_image.append(item)
 
     out: Dict[str, float] = {
         "dice": float(np.mean(dices)),
@@ -127,4 +161,6 @@ def compute_batch_metrics(
                 "brier": calib["brier"],
             }
         )
+    if return_per_image:
+        return out, per_image
     return out

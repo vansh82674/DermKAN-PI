@@ -1,0 +1,12 @@
+experiment_name: "baseline_unet"
+model:
+  arch: "unet"
+loss:
+  lambda_boundary: 0.0
+  lambda_consistency: 0.0
+  lambda_invariance: 0.0
+  lambda_reg: 0.0
+  use_physics_loss: false
+  use_consistency_loss: false
+training:
+  save_dir: "./checkpoints/baseline_unet"

@@ -21,8 +21,8 @@ from dermkan_pi.data import (
     create_patient_aware_splits,
     discover_image_mask_pairs,
 )
-from dermkan_pi.metrics import compute_batch_metrics
-from dermkan_pi.models import DermKANPI
+from dermkan_pi.metrics import compute_batch_metrics, compute_uncertainty_metrics
+from dermkan_pi.models import BaselineUNet, DermKANPI
 from dermkan_pi.utils import set_seed
 
 
@@ -45,6 +45,7 @@ def main() -> None:
     )
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output-json", type=str, default=None)
+    parser.add_argument("--per-image-json", type=str, default=None)
     args = parser.parse_args()
 
     set_seed(args.seed)
@@ -54,20 +55,26 @@ def main() -> None:
     cfg = ckpt["config"]
     m = cfg["model"]
 
-    model = DermKANPI(
-        in_channels=m["in_channels"],
-        base_channels=m["base_channels"],
-        nuisance_dim=m["nuisance_dim"],
-        kan_grid_size=m["kan_grid_size"],
-        kan_spline_order=m["kan_spline_order"],
-        mamba_d_state=m["mamba_d_state"],
-        mamba_expand=m["mamba_expand"],
-        use_kan=m["use_kan"],
-        use_mamba=m["use_mamba"],
-        use_physics_consistency=m["use_physics_consistency"],
-        use_boundary_refinement=m["use_boundary_refinement"],
-        use_uncertainty=m["use_uncertainty"],
-    ).to(device)
+    if m.get("arch", "dermkan_pi") == "unet":
+        model = BaselineUNet(
+            in_channels=m["in_channels"],
+            base_channels=m["base_channels"],
+        ).to(device)
+    else:
+        model = DermKANPI(
+            in_channels=m["in_channels"],
+            base_channels=m["base_channels"],
+            nuisance_dim=m["nuisance_dim"],
+            kan_grid_size=m["kan_grid_size"],
+            kan_spline_order=m["kan_spline_order"],
+            mamba_d_state=m["mamba_d_state"],
+            mamba_expand=m["mamba_expand"],
+            use_kan=m["use_kan"],
+            use_mamba=m["use_mamba"],
+            use_physics_consistency=m["use_physics_consistency"],
+            use_boundary_refinement=m["use_boundary_refinement"],
+            use_uncertainty=m["use_uncertainty"],
+        ).to(device)
     model.load_state_dict(ckpt["model_state"])
     model.eval()
 
@@ -98,7 +105,7 @@ def main() -> None:
     )
 
     pert = ImageFormationPerturbation(prob=1.0) if args.perturbed else None
-    all_probs, all_masks = [], []
+    all_probs, all_masks, all_uncs = [], [], []
     use_amp = device.type == "cuda"
     for batch in loader:
         imgs = batch["image"]
@@ -108,15 +115,27 @@ def main() -> None:
             out = model(imgs.to(device, non_blocking=True))
         all_probs.append(torch.sigmoid(out["mask_logits"]).float().cpu().numpy())
         all_masks.append(batch["mask"].numpy())
+        if "uncertainty_logits" in out:
+            all_uncs.append(torch.sigmoid(out["uncertainty_logits"]).float().cpu().numpy())
 
-    metrics = compute_batch_metrics(
-        np.concatenate(all_probs, axis=0), np.concatenate(all_masks, axis=0)
+    probs_np = np.concatenate(all_probs, axis=0)
+    masks_np = np.concatenate(all_masks, axis=0)
+    metrics, per_image = compute_batch_metrics(
+        probs_np, masks_np, return_per_image=True
     )
+    if all_uncs:
+        uncs_np = np.concatenate(all_uncs, axis=0)
+        metrics.update(compute_uncertainty_metrics(uncs_np, probs_np, masks_np))
+
     print(json.dumps(metrics, indent=2))
     if args.output_json:
         out_p = Path(args.output_json)
         out_p.parent.mkdir(parents=True, exist_ok=True)
         out_p.write_text(json.dumps(metrics, indent=2), encoding="utf-8")
+    if args.per_image_json:
+        pi_p = Path(args.per_image_json)
+        pi_p.parent.mkdir(parents=True, exist_ok=True)
+        pi_p.write_text(json.dumps(per_image, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":

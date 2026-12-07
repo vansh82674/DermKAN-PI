@@ -23,6 +23,7 @@ perturbations:
   blur_noise_prob: 0.6
 
 model:
+  arch: "dermkan_pi"
   in_channels: 3
   num_classes: 1
   base_channels: 32            # Stages: 32, 64, 128, 256 at 1/4, 1/8, 1/16, 1/32

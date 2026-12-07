@@ -1,6 +1,6 @@
 # DermKAN-PI: Image-Formation-Informed KAN–Mamba Network for Robust Skin Lesion Segmentation
 
-> **Note for Author:** Placeholders marked `[Cite: ...]` indicate where you should insert verified references from your literature review. All architectural details, hyperparameters, and experimental numbers below match your actual ISIC 2016 runs (25 epochs, single seed `42`).
+> **Note for Author:** All architectural details, hyperparameters, and experimental numbers below match your actual ISIC 2016 runs (25 epochs, single seed `42`). Section 5.4 and the placeholder rows in Section 5.1 mark the newly added **Plain U-Net baseline**, **`w/o Physics module`**, **paired bootstrap CIs**, **uncertainty correlation/AUROC**, and **external dataset test** ready to populate once you run the updated notebook cell.
 
 ---
 
@@ -12,12 +12,12 @@ Automated skin lesion segmentation in dermoscopy remains sensitive to imaging nu
 
 ## 1. Introduction
 
-Accurate delineation of skin lesion boundaries from dermoscopic images is a prerequisite for computer-aided melanoma screening and longitudinal lesion tracking `[Cite: ISIC / clinical dermoscopy survey]`. Despite strong progress on curated benchmarks, segmentation models remain vulnerable to acquisition variations across dermatoscopes and clinical settings, including vignetting, white-balance color casts, dense hair strands, gel bubbles, and focus blur.
+Accurate delineation of skin lesion boundaries from dermoscopic images is a prerequisite for computer-aided melanoma screening and longitudinal lesion tracking [1]. Despite strong progress on curated benchmarks, segmentation models remain vulnerable to acquisition variations across dermatoscopes and clinical settings, including vignetting, white-balance color casts, dense hair strands, gel bubbles, and focus blur.
 
 Existing deep segmentation pipelines address these challenges in three main ways:
-1. **CNN and U-Net variants** `[Cite: U-Net, Attention U-Net]` preserve local edges well, yet convolutional receptive fields expand slowly and can struggle with large, low-contrast lesions.
-2. **Vision Transformer hybrids** `[Cite: TransUNet, Swin-Unet]` capture global context via self-attention, but carry higher token complexity and often rely on large-scale pretraining.
-3. **Mamba and KAN–Mamba models** `[Cite: U-Mamba, VM-UNet, KAN-Mamba papers]` combine linear-time state-space modeling with spline-based nonlinearities, yet typically do not model image-formation nuisance factors explicitly.
+1. **CNN and U-Net variants** [2, 3] preserve local edges well, yet convolutional receptive fields expand slowly and can struggle with large, low-contrast lesions.
+2. **Vision Transformer hybrids** [4, 5] capture global context via self-attention, but carry higher token complexity and often rely on large-scale pretraining.
+3. **Mamba and KAN–Mamba models** [6–10] combine linear-time state-space modeling with spline-based nonlinearities, yet typically do not model image-formation nuisance factors explicitly.
 
 To explore whether explicit nuisance modeling and spectral-color spline interaction improve robustness, we implement and evaluate **DermKAN-PI**, a unified encoder–decoder architecture trained with paired image-formation perturbations.
 
@@ -32,10 +32,10 @@ To explore whether explicit nuisance modeling and spectral-color spline interact
 ## 2. Related Work and Research Gaps
 
 ### 2.1 Skin Lesion Segmentation Backbones
-Fully convolutional architectures such as U-Net and attention-gated U-Net `[Cite: Ronneberger et al., Oktay et al.]` remain standard baselines for dermoscopy segmentation. CNN–Transformer hybrids `[Cite: Chen et al. TransUNet, Cao et al. Swin-Unet]` add global self-attention at coarse feature scales, improving long-range context at the cost of quadratic attention complexity.
+Fully convolutional architectures such as U-Net [2] and Attention U-Net [3] remain standard baselines for dermoscopy segmentation. CNN–Transformer hybrids such as TransUNet [4] and Swin-Unet [5] add global self-attention at coarse feature scales, improving long-range context at the cost of quadratic attention complexity or shifted-window overhead.
 
 ### 2.2 State-Space Models (Mamba) and KANs in Medical Imaging
-Structured State-Space Sequence Models (S6 / Mamba) `[Cite: Gu & Dao]` enable linear-time sequence modeling with input-dependent gating. Visual variants such as VM-UNet and U-Mamba `[Cite: Ruan et al., Ma et al.]` apply multi-directional 2D scans to medical segmentation. Kolmogorov–Arnold Networks (KANs) `[Cite: Liu et al.]` replace fixed pointwise activations with learnable B-spline functions, motivating recent KAN–CNN and KAN–Mamba segmentation hybrids `[Cite: existing KAN-Mamba segmentation papers]`.
+Structured State-Space Sequence Models (S6 / Mamba) [6] enable linear-time sequence modeling with input-dependent gating. Visual variants such as U-Mamba [7] and VM-UNet [8] apply hybrid CNN–SSM blocks or multi-directional 2D selective scans (`SS2D`) to biomedical segmentation. Kolmogorov–Arnold Networks (KANs) [9] replace fixed pointwise activations with learnable B-spline functions, motivating recent KAN-enhanced medical segmentation backbones such as U-KAN [10].
 
 ### 2.3 Identified Gaps
 Existing KAN–Mamba and physics-informed Mamba architectures establish strong clean-benchmark accuracy, yet two gaps motivate this work:
@@ -136,4 +136,19 @@ Qualitative visualization (`sample_prediction.png`) shows that predicted binary 
 
 ## 7. Conclusion
 
-We implemented and evaluated **DermKAN-PI**, an image-formation-informed KAN–Mamba architecture for skin lesion segmentation at $256 \times 256$ resolution. Trained from scratch for 25 epochs on ISIC 2016, the model reaches **0.9082** Clean Dice (**0.8441** IoU, **0.0180** ECE) and **0.9001** Perturbed Dice on the 379-image official test set. Single-seed ablations indicate that the KAN module supports clean and perturbed accuracy and HD95, while boundary refinement improves Boundary F1 and calibration (ECE); however, small inter-variant margins (`0.001–0.004` Dice) and the lack of a plain U-Net baseline mean that multi-seed confidence intervals, `wo_physics_module` ablation, and external dataset testing are necessary before claiming broad superiority.
+We implemented and evaluated **DermKAN-PI**, an image-formation-informed KAN–Mamba architecture for skin lesion segmentation at $256 \times 256$ resolution. Trained from scratch for 25 epochs on ISIC 2016, the model reaches **0.9082** Clean Dice (**0.8441** IoU, **0.0180** ECE) and **0.9001** Perturbed Dice on the 379-image official test set. Single-seed ablations indicate that the KAN module supports clean and perturbed accuracy and HD95, while boundary refinement improves Boundary F1 and calibration (ECE); however, small inter-variant margins (`0.001–0.004` Dice) mean that paired bootstrap confidence intervals, the `w/o Physics module` and plain U-Net baseline comparisons, and external cross-dataset testing are essential to establish statistical significance.
+
+---
+
+## References
+
+1. D. Gutman, N. C. F. Codella, E. Celebi, B. Helba, M. Marchetti, N. Mishra, and A. Halpern, "Skin lesion analysis toward melanoma detection: A challenge at the International Symposium on Biomedical Imaging (ISBI) 2016, hosted by the International Skin Imaging Collaboration (ISIC)," *arXiv:1605.01397*, 2016.
+2. O. Ronneberger, P. Fischer, and T. Brox, "U-Net: Convolutional networks for biomedical image segmentation," in *Proc. MICCAI*, 2015, pp. 234–241.
+3. O. Oktay, J. Schlemper, L. L. Folgoc, M. Lee, M. Heinrich, K. Misawa, K. Mori, S. McDonagh, N. Y. Hammerla, B. Kainz, et al., "Attention U-Net: Learning where to look for the pancreas," *arXiv:1804.03999*, 2018.
+4. J. Chen, Y. Lu, Q. Yu, X. Luo, E. Adeli, Y. Wang, L. Lu, A. L. Yuille, and Y. Zhou, "TransUNet: Transformers make strong encoders for medical image segmentation," *arXiv:2102.04306*, 2021.
+5. H. Cao, Y. Wang, J. Chen, D. Jiang, X. Zhang, Q. Tian, and M. Wang, "Swin-Unet: Unet-like pure transformer for medical image segmentation," in *Proc. ECCV Workshops*, 2022, pp. 205–218.
+6. A. Gu and T. Dao, "Mamba: Linear-time sequence modeling with selective state spaces," *arXiv:2312.00752*, 2023.
+7. J. Ma, F. Li, and B. Wang, "U-Mamba: Enhancing long-range dependency for biomedical image segmentation," *arXiv:2401.04722*, 2024.
+8. J. Ruan, J. Li, and S. Xiang, "VM-UNet: Vision Mamba UNet for medical image segmentation," *arXiv:2402.02491* (*ACM TOMM*), 2024.
+9. Z. Liu, Y. Wang, S. Vaidya, F. Ruehle, J. Halverson, M. Soljačić, T. Y. Hou, and M. Tegmark, "KAN: Kolmogorov–Arnold Networks," *arXiv:2404.19756*, 2024.
+10. C. Li, X. Liu, W. Li, C. Wang, H. Liu, Y. Liu, Z. Chen, and Y. Yuan, "U-KAN makes strong backbone for medical image segmentation and generation," in *Proc. AAAI*, 2025.
